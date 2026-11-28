@@ -325,12 +325,19 @@ export default function DashboardPage() {
           if (tab === t.id && category) {
             const on = followOnly[t.id] === true;
             return (
-              // No padding and no gap on the container: the accent pill
-              // sits flush against its left edge and Following against
-              // its right, so the two halves read as one capsule rather
-              // than as two pills that happen to be near each other.
-              // py-2 on both matches the height of every other pill in
-              // the strip.
+              // One capsule, two halves, and the accent fill MOVES
+              // between them: exactly one is ever filled, so the pill
+              // always says which half you are looking at. Filling both
+              // -- the tab in accent and Following in white -- read as
+              // two separate selections.
+              //
+              // Each half selects itself rather than toggling, which is
+              // what makes it behave like a segmented control: tap the
+              // tab's own name to come back from Following.
+              //
+              // No padding or gap on the container, and py-2 on both
+              // halves, so the capsule is seamless and exactly as tall
+              // as every other pill in the strip.
               <div
                 key={t.id}
                 className="flex shrink-0 items-center rounded-full bg-card"
@@ -338,17 +345,21 @@ export default function DashboardPage() {
                 <button
                   onClick={() => setFollowOnly((f) => ({ ...f, [t.id]: false }))}
                   aria-pressed={!on}
-                  className="flex items-center gap-2 whitespace-nowrap rounded-full bg-accent px-4 py-2 text-sm font-medium text-white"
+                  className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+                    on
+                      ? 'text-muted-foreground hover:text-foreground'
+                      : 'bg-accent text-white'
+                  }`}
                 >
                   <t.icon className="h-4 w-4" />
                   {t.label}
                 </button>
                 <button
-                  onClick={() => setFollowOnly((f) => ({ ...f, [t.id]: !on }))}
+                  onClick={() => setFollowOnly((f) => ({ ...f, [t.id]: true }))}
                   aria-pressed={on}
                   className={`pill-expand whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition-colors ${
                     on
-                      ? 'bg-foreground text-background'
+                      ? 'bg-accent text-white'
                       : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
