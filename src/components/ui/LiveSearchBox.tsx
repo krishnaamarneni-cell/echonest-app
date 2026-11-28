@@ -7,9 +7,12 @@ import { createClient } from '@/lib/supabase/client';
 import { usePlayerStore } from '@/store/player';
 import { proxySearch, ytVideoToSong, type YtVideo } from '@/lib/ytSearch';
 import { coverFor } from '@/lib/coverFor';
+import { useSpeechInput } from '@/lib/useSpeechInput';
+import { voiceSearchQuery } from '@/lib/voiceSearchQuery';
 import type { Song, Playlist, Artist } from '@/types';
 import {
   Search as SearchIcon,
+  Mic,
   X,
   Music,
   Play,
@@ -84,6 +87,48 @@ export function LiveSearchBox({ className = '' }: { className?: string }) {
   }, []);
 
   // Debounce: search ~220ms after the last keystroke.
+  /**
+   * The mic writes into the same box the keyboard does.
+   *
+   * Partial text lands in `query` as it is heard, so the box visibly
+   * fills in while you talk and the debounce below is already searching
+   * before you stop. The final pass replaces it with whatever
+   * voiceSearchQuery makes of the sentence, which is usually shorter:
+   * "play that new Arijit song" becomes "Arijit".
+   */
+  const [micError, setMicError] = useState<string | null>(null);
+
+  const onPartial = useCallback((text: string) => {
+    setQuery(text);
+    setOpen(true);
+  }, []);
+
+  const onFinal = useCallback((text: string) => {
+    // Show the words first, then refine. Waiting for the refinement
+    // before showing anything looks like the mic missed you.
+    setQuery(text);
+    setOpen(true);
+    voiceSearchQuery(text).then((q) => {
+      if (q && q !== text) setQuery(q);
+    });
+  }, []);
+
+  const onMicError = useCallback((message: string) => setMicError(message), []);
+
+  const { state: micState, start: startMic, stop: stopMic } = useSpeechInput({
+    onFinal,
+    onPartial,
+    onError: onMicError,
+  });
+
+  const listening = micState === 'listening' || micState === 'transcribing';
+
+  const toggleMic = () => {
+    setMicError(null);
+    if (listening) stopMic();
+    else startMic();
+  };
+
   useEffect(() => {
     const t = setTimeout(() => runSearch(query), 220);
     return () => clearTimeout(t);
@@ -137,19 +182,42 @@ export function LiveSearchBox({ className = '' }: { className?: string }) {
           if (e.key === 'Escape') setOpen(false);
         }}
         placeholder="Search songs, albums, artists, playlists"
-        className="w-full rounded-full border border-border bg-card py-2.5 pl-11 pr-10 text-sm text-foreground placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
+        className="w-full rounded-full border border-border bg-card py-2.5 pl-11 pr-20 text-sm text-foreground placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
       />
-      {query && (
+      {/* Grouped so Clear keeps its place when the mic appears beside
+          it, rather than both competing for right-3. */}
+      <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
+        {query && (
+          <button
+            onClick={() => {
+              setQuery('');
+              setOpen(false);
+            }}
+            className="flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-card-hover hover:text-foreground"
+            aria-label="Clear"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
         <button
-          onClick={() => {
-            setQuery('');
-            setOpen(false);
-          }}
-          className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-card-hover hover:text-foreground"
-          aria-label="Clear"
+          onClick={toggleMic}
+          aria-label={listening ? 'Stop listening' : 'Search by voice'}
+          aria-pressed={listening}
+          title={listening ? 'Stop listening' : 'Search by voice'}
+          className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+            listening
+              ? 'bg-accent text-white'
+              : 'text-muted-foreground hover:bg-card-hover hover:text-foreground'
+          }`}
         >
-          <X className="h-4 w-4" />
+          <Mic className={`h-4 w-4 ${listening ? 'animate-pulse' : ''}`} />
         </button>
+      </div>
+
+      {micError && (
+        <p className="absolute left-0 top-full mt-1 px-4 text-xs text-muted-foreground">
+          {micError}
+        </p>
       )}
 
       {/* Live results dropdown */}
