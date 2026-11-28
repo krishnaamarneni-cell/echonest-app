@@ -6,6 +6,7 @@ import { Song, Playlist, Album, Artist } from '@/types';
 import { MediaCard } from '@/components/ui/MediaCard';
 import { SongCard } from '@/components/ui/SongCard';
 import { CategoryTab } from '@/components/ui/CategoryTab';
+import type { ChannelCategory } from '@/lib/channelCategory';
 import { CardSkeleton } from '@/components/ui/Skeleton';
 import { Clock, TrendingUp, ListMusic, Music, ExternalLink, Smartphone, Disc, Mic, Mic2, Sparkles, Loader2, Play, Newspaper } from 'lucide-react';
 import Link from 'next/link';
@@ -36,6 +37,19 @@ const DECLARED_TABS: { id: HomeTab; label: string; icon: React.ElementType }[] =
   { id: 'playlists', label: 'Playlists', icon: ListMusic },
 ];
 
+/**
+ * Which tabs have a "followed" half to narrow to.
+ *
+ * Songs, Albums and Playlists are library-only — nothing in the app
+ * follows an album — so their pill stays a plain pill with nothing to
+ * expand into.
+ */
+const FOLLOWABLE: Partial<Record<HomeTab, ChannelCategory>> = {
+  podcasts: 'podcast',
+  news: 'news',
+  artists: 'music',
+};
+
 /** 'All' is where Home opens. A landing view sorted into fifth place
  *  reads as a bug, so it keeps its seat however little it is tapped. */
 const PINNED_TABS = ['all'];
@@ -51,6 +65,15 @@ export default function DashboardPage() {
     // external store with no server equivalent; runs once, on mount.
     setHomeTabs(orderTabsByUse('home', DECLARED_TABS, PINNED_TABS));
   }, []);
+
+  /**
+   * Following, per tab, for this visit only.
+   *
+   * Not persisted on purpose. A filter that survives a reload is a filter
+   * you forget is on, and the symptom is "my imported episodes vanished"
+   * rather than "I left Following selected".
+   */
+  const [followOnly, setFollowOnly] = useState<Partial<Record<HomeTab, boolean>>>({});
 
   const openTab = (id: HomeTab) => {
     recordTabUse('home', id);
@@ -293,20 +316,57 @@ export default function DashboardPage() {
 
       {/* Tabs */}
       <div className="flex gap-2 overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0">
-        {homeTabs.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => openTab(t.id)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
-              tab === t.id
-                ? 'bg-accent text-white'
-                : 'bg-card text-muted-foreground hover:text-foreground hover:bg-card-hover'
-            }`}
-          >
-            <t.icon className="w-4 h-4" />
-            {t.label}
-          </button>
-        ))}
+        {homeTabs.map((t) => {
+          const category = FOLLOWABLE[t.id];
+
+          // The selected pill grows a second half rather than opening a
+          // control of its own below the strip. A separate row reads as a
+          // second set of tabs; this reads as the one tab, expanded.
+          if (tab === t.id && category) {
+            const on = followOnly[t.id] === true;
+            return (
+              <div
+                key={t.id}
+                className="flex shrink-0 items-center gap-1 rounded-full bg-card p-0.5"
+              >
+                <button
+                  onClick={() => setFollowOnly((f) => ({ ...f, [t.id]: false }))}
+                  aria-pressed={!on}
+                  className="flex items-center gap-2 whitespace-nowrap rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-white"
+                >
+                  <t.icon className="h-4 w-4" />
+                  {t.label}
+                </button>
+                <button
+                  onClick={() => setFollowOnly((f) => ({ ...f, [t.id]: !on }))}
+                  aria-pressed={on}
+                  className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                    on
+                      ? 'bg-foreground text-background'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  Following
+                </button>
+              </div>
+            );
+          }
+
+          return (
+            <button
+              key={t.id}
+              onClick={() => openTab(t.id)}
+              className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
+                tab === t.id
+                  ? 'bg-accent text-white'
+                  : 'bg-card text-muted-foreground hover:text-foreground hover:bg-card-hover'
+              }`}
+            >
+              <t.icon className="w-4 h-4" />
+              {t.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* PWA install hint for background play */}
@@ -550,7 +610,7 @@ export default function DashboardPage() {
 
       {/* === PODCASTS tab: followed shows, or what you imported === */}
       {tab === 'podcasts' && (
-        <CategoryTab category="podcast">
+        <CategoryTab category="podcast" followOnly={followOnly.podcasts === true}>
           {podcastPlaylists.length > 0 && (
             <Section title="Podcast Playlists" icon={Mic} seeAllHref="/library">
               {podcastPlaylists.map((playlist) => (
@@ -586,7 +646,9 @@ export default function DashboardPage() {
       )}
 
       {/* === NEWS tab === */}
-      {tab === 'news' && <CategoryTab category="news" />}
+      {tab === 'news' && (
+        <CategoryTab category="news" followOnly={followOnly.news === true} />
+      )}
 
       {/* === PLAYLISTS tab: every music playlist === */}
       {tab === 'playlists' && (
@@ -662,7 +724,7 @@ export default function DashboardPage() {
           Same CategoryTab as News and Podcasts, so the Following/All split
           reads identically in all three and none of them can drift. */}
       {tab === 'artists' && (
-        <CategoryTab category="music">
+        <CategoryTab category="music" followOnly={followOnly.artists === true}>
           {artists.length > 0 && (
             <Section
               title={`In your library (${artists.length})`}
