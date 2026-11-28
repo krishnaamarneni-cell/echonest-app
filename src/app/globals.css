@@ -121,6 +121,25 @@ input[type="range"]:hover::-moz-range-thumb {
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* The Following half of an expanded tab pill.
+   Slides open from the selected pill's edge instead of appearing beside
+   it. max-width, not width: the label's width is content-dependent and a
+   keyframe cannot interpolate to `auto`. No `forwards` — once it has
+   played, the element should go back to sizing itself. */
+@keyframes pillExpand {
+  from { max-width: 0; opacity: 0; }
+  to   { max-width: 10rem; opacity: 1; }
+}
+
+.pill-expand {
+  animation: pillExpand 220ms ease-out;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill-expand { animation: none; }
+}
+
 @keyframes pulse-glow {
   0%, 100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.4); }
   50% { box-shadow: 0 0 20px 4px rgba(139, 92, 246, 0.2); }

@@ -325,14 +325,20 @@ export default function DashboardPage() {
           if (tab === t.id && category) {
             const on = followOnly[t.id] === true;
             return (
+              // No padding and no gap on the container: the accent pill
+              // sits flush against its left edge and Following against
+              // its right, so the two halves read as one capsule rather
+              // than as two pills that happen to be near each other.
+              // py-2 on both matches the height of every other pill in
+              // the strip.
               <div
                 key={t.id}
-                className="flex shrink-0 items-center gap-1 rounded-full bg-card p-0.5"
+                className="flex shrink-0 items-center rounded-full bg-card"
               >
                 <button
                   onClick={() => setFollowOnly((f) => ({ ...f, [t.id]: false }))}
                   aria-pressed={!on}
-                  className="flex items-center gap-2 whitespace-nowrap rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-white"
+                  className="flex items-center gap-2 whitespace-nowrap rounded-full bg-accent px-4 py-2 text-sm font-medium text-white"
                 >
                   <t.icon className="h-4 w-4" />
                   {t.label}
@@ -340,7 +346,7 @@ export default function DashboardPage() {
                 <button
                   onClick={() => setFollowOnly((f) => ({ ...f, [t.id]: !on }))}
                   aria-pressed={on}
-                  className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                  className={`pill-expand whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition-colors ${
                     on
                       ? 'bg-foreground text-background'
                       : 'text-muted-foreground hover:text-foreground'
