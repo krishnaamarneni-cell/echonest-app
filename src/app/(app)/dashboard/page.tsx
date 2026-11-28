@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { Song, Playlist, Album, Artist } from '@/types';
 import { MediaCard } from '@/components/ui/MediaCard';
 import { SongCard } from '@/components/ui/SongCard';
-import { ChannelFeed } from '@/components/ui/ChannelFeed';
+import { CategoryTab } from '@/components/ui/CategoryTab';
 import { CardSkeleton } from '@/components/ui/Skeleton';
 import { Clock, TrendingUp, ListMusic, Music, ExternalLink, Smartphone, Disc, Mic, Mic2, Sparkles, Loader2, Play, Newspaper } from 'lucide-react';
 import Link from 'next/link';
@@ -548,10 +548,9 @@ export default function DashboardPage() {
         )
       )}
 
-      {/* === PODCASTS tab: podcast playlists + standalone episodes === */}
+      {/* === PODCASTS tab: followed shows, or what you imported === */}
       {tab === 'podcasts' && (
-        <>
-          <ChannelFeed category="podcast" showBrowseLink />
+        <CategoryTab category="podcast">
           {podcastPlaylists.length > 0 && (
             <Section title="Podcast Playlists" icon={Mic} seeAllHref="/library">
               {podcastPlaylists.map((playlist) => (
@@ -579,15 +578,15 @@ export default function DashboardPage() {
           )}
           {podcastPlaylists.length === 0 && podcasts.length === 0 && (
             <p className="text-center text-muted-foreground py-12">
-              Nothing imported yet — browse above, or add a podcast playlist URL
+              Nothing imported yet — browse below, or add a podcast playlist URL
               from the Upload page (pick 🎙️ Podcast).
             </p>
           )}
-        </>
+        </CategoryTab>
       )}
 
-      {/* === NEWS tab: followed channels + a way to find more === */}
-      {tab === 'news' && <ChannelFeed category="news" showBrowseLink />}
+      {/* === NEWS tab === */}
+      {tab === 'news' && <CategoryTab category="news" />}
 
       {/* === PLAYLISTS tab: every music playlist === */}
       {tab === 'playlists' && (
@@ -659,15 +658,11 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* === ARTISTS tab: artists you follow, then your own library ===
-          The feed comes first and is the same component the News tab uses,
-          so adding an artist sits exactly where adding a channel does. It
-          degrades to a "Browse artists" card when nothing is followed yet,
-          which is also the empty state. */}
+      {/* === ARTISTS tab: artists you follow, or your own library ===
+          Same CategoryTab as News and Podcasts, so the Following/All split
+          reads identically in all three and none of them can drift. */}
       {tab === 'artists' && (
-        <div className="space-y-8">
-          <ChannelFeed category="music" showBrowseLink />
-
+        <CategoryTab category="music">
           {artists.length > 0 && (
             <Section
               title={`In your library (${artists.length})`}
@@ -686,7 +681,7 @@ export default function DashboardPage() {
               ))}
             </Section>
           )}
-        </div>
+        </CategoryTab>
       )}
     </div>
   );
