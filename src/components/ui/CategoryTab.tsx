@@ -3,23 +3,28 @@
 /**
  * The body of a category tab on Home — music, podcasts or news.
  *
- * These three are the same shape of thing: a channel you follow, plus
- * whatever of that type is already in your library. But each tab had
- * stopped at a different point. News rendered only the followed feed;
- * Artists stacked the feed and one library section; Podcasts stacked the
- * feed and two. Three tabs, three layouts, one idea.
+ * The two halves of the tab's pill show DIFFERENT CONTENT, not more and
+ * less of the same:
  *
- * So the layout lives here, once, and the tabs cannot drift apart again.
+ *   the tab      what you have of this kind: your library, plus a way to
+ *                find more
+ *   Following    what the channels you follow have published
  *
- * `followOnly` is the Following toggle in the tab strip, not a mode of
- * its own: OFF is the whole tab, ON hides the library half and leaves
- * what the channels you follow have published. Narrowing rather than
- * switching is deliberate — a tab that showed less by default would hide
- * your imports behind a control you had not discovered yet.
+ * An earlier version had the tab render the followed feed AND the library
+ * below it, with Following merely dropping the library half. It read as
+ * broken. The feed sat at the top of both, so switching changed only a
+ * section below the fold and the visible page never moved.
+ *
+ * Disjoint is also the honest shape. These really are two different
+ * sources — one is a YouTube channel's uploads, the other is rows in your
+ * own library — and nothing is lost by separating them, because the way
+ * back is the other half of the same pill.
  */
 
+import Link from 'next/link';
+import { ChevronRight } from 'lucide-react';
 import { ChannelFeed } from '@/components/ui/ChannelFeed';
-import type { ChannelCategory } from '@/lib/channelCategory';
+import { channelMeta, type ChannelCategory } from '@/lib/channelCategory';
 
 export function CategoryTab({
   category,
@@ -27,15 +32,49 @@ export function CategoryTab({
   children,
 }: {
   category: ChannelCategory;
-  /** Following is on: drop the library half. */
+  /** Following is the selected half of the pill. */
   followOnly?: boolean;
-  /** The library half: this category's own sections, if it has any. */
+  /** The tab's own half: this category's library sections, if it has any. */
   children?: React.ReactNode;
 }) {
+  if (followOnly) {
+    return <ChannelFeed category={category} showBrowseLink />;
+  }
+
   return (
     <div className="space-y-8">
-      <ChannelFeed category={category} showBrowseLink />
-      {!followOnly && children}
+      {children}
+      <BrowseCard category={category} />
     </div>
+  );
+}
+
+/**
+ * The way out of a thin library view, and the way to follow more.
+ *
+ * News has no library side at all — the dashboard only ever queries
+ * `music` and `podcast` rows — so without this the News tab would render
+ * nothing whatsoever when Following is not selected.
+ */
+function BrowseCard({ category }: { category: ChannelCategory }) {
+  const meta = channelMeta(category);
+  const Icon = meta.icon;
+
+  return (
+    <Link
+      href={meta.base}
+      className="flex items-center gap-3 rounded-xl border border-white/10 bg-card p-4 transition-colors hover:bg-card-hover"
+    >
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+        <Icon className="h-5 w-5" />
+      </div>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold">{meta.discoverHeading}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          {meta.searchPlaceholder}
+        </p>
+      </div>
+      <ChevronRight className="ml-auto h-5 w-5 shrink-0 text-muted-foreground" />
+    </Link>
   );
 }

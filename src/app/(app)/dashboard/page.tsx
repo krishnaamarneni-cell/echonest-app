@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { Song, Playlist, Album, Artist } from '@/types';
 import { MediaCard } from '@/components/ui/MediaCard';
@@ -16,6 +16,7 @@ import { importPopularAlbumsBulk, POPULAR_ALBUMS, PopularAlbumResult } from '@/l
 import { Button } from '@/components/ui/Button';
 import { usePlayerStore } from '@/store/player';
 import { useMusicLanguages } from '@/store/musicLanguages';
+import { useFollowedChannels } from '@/store/followedChannels';
 import { LanguageMusicRow } from '@/components/ui/LanguageMusicRow';
 import { LiveSearchBox } from '@/components/ui/LiveSearchBox';
 import { orderTabsByUse, recordTabUse } from '@/lib/tabOrder';
@@ -67,13 +68,61 @@ export default function DashboardPage() {
   }, []);
 
   /**
-   * Following, per tab, for this visit only.
+   * Which half of a category pill is selected, per tab.
    *
-   * Not persisted on purpose. A filter that survives a reload is a filter
-   * you forget is on, and the symptom is "my imported episodes vanished"
-   * rather than "I left Following selected".
+   * Undefined means untouched, so the default below still applies; only
+   * a tap pins it. Not persisted on purpose — a filter that survives a
+   * reload is a filter you forget is on, and the symptom is "my episodes
+   * vanished" rather than "I left Following selected".
    */
-  const [followOnly, setFollowOnly] = useState<Partial<Record<HomeTab, boolean>>>({});
+  const [followChoice, setFollowChoice] = useState<Partial<Record<HomeTab, boolean>>>({});
+
+  const followedChannels = useFollowedChannels((s) => s.channels);
+  const channelsLoaded = useFollowedChannels((s) => s.loaded);
+  const loadFollowedChannels = useFollowedChannels((s) => s.load);
+
+  /**
+   * Ask for the followed channels here rather than waiting for something
+   * to render them.
+   *
+   * The store used to be loaded as a side effect of ChannelFeed mounting,
+   * which was fine while every category tab rendered one. It no longer
+   * does — the tab's own half is the library — so the count this page
+   * reads to pick a default would have stayed at zero until the user
+   * selected Following, which is the very thing the count decides. The
+   * store no-ops on a second call, so this is one request per visit.
+   */
+  useEffect(() => {
+    loadFollowedChannels();
+  }, [loadFollowedChannels]);
+
+  // Counted outside the selector: returning a derived array from one
+  // makes zustand see a new value every render and loop.
+  const followedCounts = useMemo(() => {
+    const counts: Record<string, number> = { news: 0, podcast: 0, music: 0 };
+    for (const c of followedChannels) counts[c.category] = (counts[c.category] ?? 0) + 1;
+    return counts;
+  }, [followedChannels]);
+
+  /**
+   * Untouched, a tab opens on whichever half has something in it.
+   *
+   * Follow two shows and Podcasts should open on their episodes, which is
+   * what it did before this pill existed. Follow no news channels and
+   * News must NOT open on Following, because an empty feed as the first
+   * thing you see reads as a broken tab rather than as an empty list.
+   *
+   * Derived rather than stored, so there is no effect to race: the store
+   * starts unloaded on the server and on the client's first render, so
+   * both agree, and the channels arriving later is just a re-render.
+   */
+  const followSelected = (id: HomeTab) => {
+    const pinned = followChoice[id];
+    if (pinned !== undefined) return pinned;
+    const category = FOLLOWABLE[id];
+    if (!category) return false;
+    return channelsLoaded && (followedCounts[category] ?? 0) > 0;
+  };
 
   const openTab = (id: HomeTab) => {
     recordTabUse('home', id);
@@ -323,7 +372,7 @@ export default function DashboardPage() {
           // control of its own below the strip. A separate row reads as a
           // second set of tabs; this reads as the one tab, expanded.
           if (tab === t.id && category) {
-            const on = followOnly[t.id] === true;
+            const on = followSelected(t.id);
             return (
               // One capsule, two halves, and the accent fill MOVES
               // between them: exactly one is ever filled, so the pill
@@ -343,7 +392,7 @@ export default function DashboardPage() {
                 className="flex shrink-0 items-center rounded-full bg-card"
               >
                 <button
-                  onClick={() => setFollowOnly((f) => ({ ...f, [t.id]: false }))}
+                  onClick={() => setFollowChoice((f) => ({ ...f, [t.id]: false }))}
                   aria-pressed={!on}
                   className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition-colors ${
                     on
@@ -355,7 +404,7 @@ export default function DashboardPage() {
                   {t.label}
                 </button>
                 <button
-                  onClick={() => setFollowOnly((f) => ({ ...f, [t.id]: true }))}
+                  onClick={() => setFollowChoice((f) => ({ ...f, [t.id]: true }))}
                   aria-pressed={on}
                   className={`pill-expand whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition-colors ${
                     on
@@ -627,7 +676,7 @@ export default function DashboardPage() {
 
       {/* === PODCASTS tab: followed shows, or what you imported === */}
       {tab === 'podcasts' && (
-        <CategoryTab category="podcast" followOnly={followOnly.podcasts === true}>
+        <CategoryTab category="podcast" followOnly={followSelected('podcasts')}>
           {podcastPlaylists.length > 0 && (
             <Section title="Podcast Playlists" icon={Mic} seeAllHref="/library">
               {podcastPlaylists.map((playlist) => (
@@ -664,7 +713,7 @@ export default function DashboardPage() {
 
       {/* === NEWS tab === */}
       {tab === 'news' && (
-        <CategoryTab category="news" followOnly={followOnly.news === true} />
+        <CategoryTab category="news" followOnly={followSelected('news')} />
       )}
 
       {/* === PLAYLISTS tab: every music playlist === */}
@@ -741,7 +790,7 @@ export default function DashboardPage() {
           Same CategoryTab as News and Podcasts, so the Following/All split
           reads identically in all three and none of them can drift. */}
       {tab === 'artists' && (
-        <CategoryTab category="music" followOnly={followOnly.artists === true}>
+        <CategoryTab category="music" followOnly={followSelected('artists')}>
           {artists.length > 0 && (
             <Section
               title={`In your library (${artists.length})`}
