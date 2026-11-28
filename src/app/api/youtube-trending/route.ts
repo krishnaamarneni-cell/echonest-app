@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-// Returns YouTube's "Trending → Music" chart for a given region.
-// Uses videos.list?chart=mostPopular&videoCategoryId=10 — the official
-// trending feed maintained by YouTube. Returns up to 20 videos with
-// real view/like/comment counts.
+// Returns one of YouTube's trending charts for a given region.
+// Uses videos.list?chart=mostPopular — the official trending feed
+// maintained by YouTube. Returns up to 20 videos with real
+// view/like/comment counts.
+//
+//   GET /api/youtube-trending                 -> Music (the original
+//                                                behaviour, unchanged)
+//   GET /api/youtube-trending?category=news   -> News & Politics
+//
+// There is deliberately no ?category=podcast. YouTube's videoCategories
+// have no Podcasts entry -- the Podcasts destination in their app is not
+// one of these ids -- so asking for a podcast chart would silently
+// return News or Entertainment instead of failing. Podcast discovery is
+// built from the featured channels instead; see TrendingFeed.
 
 interface YouTubeStatistics {
   viewCount?: string;
@@ -47,10 +57,25 @@ export async function GET(req: NextRequest) {
     'IN';
   const maxResults = Math.min(Number(url.searchParams.get('max') || '20'), 50);
 
+  // Named rather than passed through as a raw id, so a caller cannot ask
+  // for a chart this app has no intention of serving.
+  const CHART_CATEGORIES: Record<string, string> = {
+    music: '10',
+    news: '25', // News & Politics
+  };
+  const requested = url.searchParams.get('category') || 'music';
+  const videoCategoryId = CHART_CATEGORIES[requested];
+  if (!videoCategoryId) {
+    return NextResponse.json(
+      { error: `No trending chart for '${requested}'` },
+      { status: 400 },
+    );
+  }
+
   const ytUrl = new URL('https://www.googleapis.com/youtube/v3/videos');
   ytUrl.searchParams.set('part', 'snippet,contentDetails,statistics');
   ytUrl.searchParams.set('chart', 'mostPopular');
-  ytUrl.searchParams.set('videoCategoryId', '10'); // Music
+  ytUrl.searchParams.set('videoCategoryId', videoCategoryId);
   ytUrl.searchParams.set('regionCode', region.toUpperCase());
   ytUrl.searchParams.set('maxResults', String(maxResults));
   ytUrl.searchParams.set('key', apiKey);
@@ -87,7 +112,11 @@ export async function GET(req: NextRequest) {
         };
       });
 
-    return NextResponse.json({ region: region.toUpperCase(), items });
+    return NextResponse.json({
+      region: region.toUpperCase(),
+      category: requested,
+      items,
+    });
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : 'fetch failed' },

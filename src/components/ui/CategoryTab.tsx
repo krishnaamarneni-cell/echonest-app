@@ -6,8 +6,8 @@
  * The two halves of the tab's pill show DIFFERENT CONTENT, not more and
  * less of the same:
  *
- *   the tab      what you have of this kind: your library, plus a way to
- *                find more
+ *   the tab      what is big in this category right now, whoever
+ *                published it, then your own library of it
  *   Following    what the channels you follow have published
  *
  * An earlier version had the tab render the followed feed AND the library
@@ -24,6 +24,7 @@
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { ChannelFeed } from '@/components/ui/ChannelFeed';
+import { TrendingFeed } from '@/components/ui/TrendingFeed';
 import { channelMeta, type ChannelCategory } from '@/lib/channelCategory';
 
 export function CategoryTab({
@@ -43,6 +44,10 @@ export function CategoryTab({
 
   return (
     <div className="space-y-8">
+      {/* Trending first: this half exists to reach past your own list,
+          so what you have already imported is the footnote, not the
+          headline. */}
+      <TrendingFeed category={category} />
       {children}
       <BrowseCard category={category} />
     </div>
@@ -52,9 +57,10 @@ export function CategoryTab({
 /**
  * The way out of a thin library view, and the way to follow more.
  *
- * News has no library side at all — the dashboard only ever queries
- * `music` and `podcast` rows — so without this the News tab would render
- * nothing whatsoever when Following is not selected.
+ * Also the floor for this half. News has no library side at all — the
+ * dashboard only ever queries `music` and `podcast` rows — so if the
+ * trending fetch comes back empty (no YOUTUBE_API_KEY, quota spent, a
+ * bad region) this card is the only thing left to render.
  */
 function BrowseCard({ category }: { category: ChannelCategory }) {
   const meta = channelMeta(category);
